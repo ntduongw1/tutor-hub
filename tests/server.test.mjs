@@ -348,4 +348,61 @@ describe('server.mjs HTTP API', () => {
       assert.equal(afterParallel.data.student.payments.length, 8);
     });
   });
+
+  it('rejects null bytes in static paths and invalid expectedUpdatedAt, string, number, or empty date fields', async () => {
+    await withTestServer(async ({ baseUrl }) => {
+      const nullPath = await fetch(`${baseUrl}/%00`);
+      assert.equal(nullPath.status, 400);
+
+      const created = await reqJson(baseUrl, '/api/students', {
+        method: 'POST',
+        body: JSON.stringify({ meta: { id: 'hs-strict' }, profile: { alias: 'An', defaultRate: 200000 } }),
+      });
+      assert.equal(created.status, 201);
+
+      for (const badToken of [null, 123]) {
+        const putRes = await reqJson(baseUrl, '/api/students/hs-strict', {
+          method: 'PUT',
+          body: JSON.stringify({ expectedUpdatedAt: badToken, profile: { notes: 'x' } }),
+        });
+        assert.equal(putRes.status, 400);
+
+        const sesRes = await reqJson(baseUrl, '/api/students/hs-strict/sessions', {
+          method: 'POST',
+          body: JSON.stringify({ expectedUpdatedAt: badToken, date: '2026-12-09' }),
+        });
+        assert.equal(sesRes.status, 400);
+      }
+
+      const badPayAmount = await reqJson(baseUrl, '/api/students/hs-strict/payments', {
+        method: 'POST',
+        body: JSON.stringify({ date: '2026-12-09', amount: true }),
+      });
+      assert.equal(badPayAmount.status, 400);
+
+      const badPayMethod = await reqJson(baseUrl, '/api/students/hs-strict/payments', {
+        method: 'POST',
+        body: JSON.stringify({ date: '2026-12-09', amount: 100000, method: { a: 1 } }),
+      });
+      assert.equal(badPayMethod.status, 400);
+
+      const emptyPayDate = await reqJson(baseUrl, '/api/students/hs-strict/payments', {
+        method: 'POST',
+        body: JSON.stringify({ date: '', amount: 100000 }),
+      });
+      assert.equal(emptyPayDate.status, 400);
+
+      const badSesNote = await reqJson(baseUrl, '/api/students/hs-strict/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ date: '2026-12-09', quickNote: { a: 1 } }),
+      });
+      assert.equal(badSesNote.status, 400);
+
+      const emptySesDate = await reqJson(baseUrl, '/api/students/hs-strict/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ date: '', status: 'taught' }),
+      });
+      assert.equal(emptySesDate.status, 400);
+    });
+  });
 });

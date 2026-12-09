@@ -214,4 +214,42 @@ describe('storage.mjs', () => {
       assert.ok(rejected[0].reason instanceof ConflictError);
     });
   });
+
+  it('enforces server-owned meta on create, validates expectedUpdatedAt types, supports async updaters, and locks list reads', async () => {
+    await withTempDataDir(async (dataDir) => {
+      const input = makeSampleStudent('hs-meta');
+      input.meta.schemaVersion = 99;
+      input.meta.updatedAt = 'bogus';
+      const created = await createStudent(input, { dataDir });
+      assert.equal(created.meta.schemaVersion, 1);
+      assert.notEqual(created.meta.updatedAt, 'bogus');
+
+      for (const badToken of [null, 123, '']) {
+        await assert.rejects(
+          () => writeStudent('hs-meta', (s) => s, { dataDir, expectedUpdatedAt: badToken }),
+          ValidationError
+        );
+      }
+
+      const asyncUpdated = await writeStudent(
+        'hs-meta',
+        async (s) => {
+          await Promise.resolve();
+          return { ...s, profile: { ...s.profile, notes: 'async-ok' } };
+        },
+        { dataDir, expectedUpdatedAt: created.meta.updatedAt }
+      );
+      assert.equal(asyncUpdated.profile.notes, 'async-ok');
+
+      const ops = Array.from({ length: 20 }, (_, i) =>
+        i % 2 === 0
+          ? writeStudent('hs-meta', (s) => ({ ...s, profile: { ...s.profile, notes: `w-${i}` } }), { dataDir })
+          : listStudentsWithErrors({ dataDir })
+      );
+      const results = await Promise.all(ops);
+      const listResults = results.filter((r) => r && Array.isArray(r.students));
+      assert.equal(listResults.length, 10);
+      assert.ok(listResults.every((r) => r.corrupted.length === 0 && r.students.length === 1));
+    });
+  });
 });

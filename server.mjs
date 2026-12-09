@@ -122,7 +122,10 @@ function getTodayDateString() {
 }
 
 function getExpectedUpdatedAt(req, body) {
-  if (body && typeof body.expectedUpdatedAt === 'string') {
+  if (body && 'expectedUpdatedAt' in body && body.expectedUpdatedAt !== undefined) {
+    if (typeof body.expectedUpdatedAt !== 'string' || body.expectedUpdatedAt.trim() === '') {
+      throw new ValidationError('expectedUpdatedAt must be a non-empty string');
+    }
     return body.expectedUpdatedAt;
   }
   const ifMatch = req.headers['if-match'];
@@ -153,17 +156,32 @@ function safeDecodeURIComponent(value) {
   }
 }
 
-function parseRateApplied(value, fallback) {
-  if (value === undefined) return fallback;
-  if (value === null || value === '' || typeof value === 'boolean') {
-    throw new ValidationError('rateApplied must be a finite non-negative number');
+function parseStrictNumber(value, fieldName, fallback) {
+  if (value === undefined) {
+    if (fallback !== undefined) return fallback;
+    throw new ValidationError(`${fieldName} is required`);
+  }
+  if (value === null || value === '' || typeof value === 'boolean' || typeof value === 'object') {
+    throw new ValidationError(`${fieldName} must be a valid number`);
   }
   return Number(value);
+}
+
+function parseOptionalString(value, fallback, fieldName) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string') {
+    throw new ValidationError(`${fieldName} must be a string`);
+  }
+  return value;
 }
 
 async function serveStatic(res, urlPath, publicDir, method = 'GET') {
   const cleanPath = urlPath === '/' ? '/index.html' : urlPath;
   const decoded = safeDecodeURIComponent(cleanPath);
+  if (decoded.includes('\0')) {
+    sendJson(res, 400, { error: 'Invalid path' });
+    return;
+  }
   const target = path.resolve(publicDir, `.${decoded}`);
   const rel = path.relative(publicDir, target);
 
@@ -288,20 +306,20 @@ export function createAppServer(options = {}) {
           (existing) => {
             const status = body.status ?? 'taught';
             const billable = parseOptionalBoolean(body.billable, status !== 'cancelled', 'billable');
-            const rateApplied = parseRateApplied(body.rateApplied, Number(existing.profile.defaultRate ?? 0));
+            const rateApplied = parseStrictNumber(body.rateApplied, 'rateApplied', Number(existing.profile.defaultRate ?? 0));
             const now = new Date().toISOString();
 
             newSession = {
               id: `ses_${crypto.randomUUID().slice(0, 8)}`,
-              date: body.date || getTodayDateString(),
+              date: body.date !== undefined ? body.date : getTodayDateString(),
               status,
               billable,
               rateApplied,
-              quickNote: String(body.quickNote ?? ''),
-              topic: String(body.topic ?? ''),
-              homeworkStatus: String(body.homeworkStatus ?? ''),
-              mistakes: String(body.mistakes ?? ''),
-              nextPlan: String(body.nextPlan ?? ''),
+              quickNote: parseOptionalString(body.quickNote, '', 'quickNote'),
+              topic: parseOptionalString(body.topic, '', 'topic'),
+              homeworkStatus: parseOptionalString(body.homeworkStatus, '', 'homeworkStatus'),
+              mistakes: parseOptionalString(body.mistakes, '', 'mistakes'),
+              nextPlan: parseOptionalString(body.nextPlan, '', 'nextPlan'),
               createdAt: now,
               updatedAt: now,
             };
@@ -342,12 +360,12 @@ export function createAppServer(options = {}) {
                 date: body.date !== undefined ? body.date : prev.date,
                 status,
                 billable,
-                rateApplied: parseRateApplied(body.rateApplied, prev.rateApplied),
-                quickNote: body.quickNote !== undefined ? String(body.quickNote) : prev.quickNote,
-                topic: body.topic !== undefined ? String(body.topic) : prev.topic,
-                homeworkStatus: body.homeworkStatus !== undefined ? String(body.homeworkStatus) : prev.homeworkStatus,
-                mistakes: body.mistakes !== undefined ? String(body.mistakes) : prev.mistakes,
-                nextPlan: body.nextPlan !== undefined ? String(body.nextPlan) : prev.nextPlan,
+                rateApplied: parseStrictNumber(body.rateApplied, 'rateApplied', prev.rateApplied),
+                quickNote: parseOptionalString(body.quickNote, prev.quickNote, 'quickNote'),
+                topic: parseOptionalString(body.topic, prev.topic, 'topic'),
+                homeworkStatus: parseOptionalString(body.homeworkStatus, prev.homeworkStatus, 'homeworkStatus'),
+                mistakes: parseOptionalString(body.mistakes, prev.mistakes, 'mistakes'),
+                nextPlan: parseOptionalString(body.nextPlan, prev.nextPlan, 'nextPlan'),
                 updatedAt: new Date().toISOString(),
               };
 
@@ -388,10 +406,10 @@ export function createAppServer(options = {}) {
           (existing) => {
             newPayment = {
               id: `pay_${crypto.randomUUID().slice(0, 8)}`,
-              date: body.date || getTodayDateString(),
-              amount: Number(body.amount),
-              method: String(body.method ?? 'Chuyển khoản'),
-              note: String(body.note ?? ''),
+              date: body.date !== undefined ? body.date : getTodayDateString(),
+              amount: parseStrictNumber(body.amount, 'amount'),
+              method: parseOptionalString(body.method, 'Chuyển khoản', 'method'),
+              note: parseOptionalString(body.note, '', 'note'),
               createdAt: new Date().toISOString(),
             };
             return { ...existing, payments: [...existing.payments, newPayment] };
