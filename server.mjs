@@ -161,10 +161,10 @@ function parseStrictNumber(value, fieldName, fallback) {
     if (fallback !== undefined) return fallback;
     throw new ValidationError(`${fieldName} is required`);
   }
-  if (value === null || value === '' || typeof value === 'boolean' || typeof value === 'object') {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new ValidationError(`${fieldName} must be a valid number`);
   }
-  return Number(value);
+  return value;
 }
 
 function parseOptionalString(value, fallback, fieldName) {

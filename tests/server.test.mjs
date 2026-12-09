@@ -403,6 +403,20 @@ describe('server.mjs HTTP API', () => {
         body: JSON.stringify({ date: '', status: 'taught' }),
       });
       assert.equal(emptySesDate.status, 400);
+
+      const spaceRate = await reqJson(baseUrl, '/api/students/hs-strict/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ date: '2026-12-09', rateApplied: ' ' }),
+      });
+      assert.equal(spaceRate.status, 400);
+
+      for (const badAmount of ['0x10', ' ']) {
+        const res = await reqJson(baseUrl, '/api/students/hs-strict/payments', {
+          method: 'POST',
+          body: JSON.stringify({ date: '2026-12-09', amount: badAmount }),
+        });
+        assert.equal(res.status, 400);
+      }
     });
   });
 });

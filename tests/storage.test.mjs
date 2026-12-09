@@ -58,7 +58,7 @@ function makeSampleStudent(id = 'test-hs') {
 
 describe('storage.mjs', () => {
   it('rejects invalid student IDs and path traversal attempts', () => {
-    for (const badId of ['', '../evil', 'a/b', 'a\\b', 'TestHS', '.hidden', 'a..b']) {
+    for (const badId of ['', '../evil', 'a/b', 'a\\b', 'TestHS', '.hidden', 'a..b', 'con', 'nul', 'aux', 'prn', 'com1', 'lpt1']) {
       assert.throws(() => validateStudentId(badId), ValidationError);
     }
     assert.equal(validateStudentId('minh-toan-10'), 'minh-toan-10');
