@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tutor Hub — Quản lý Gia sư</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Tutor Hub</span>
+      </div>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button type="button" class="nav-tab active" data-view="student">Hồ sơ &amp; Soạn bài</button>
+        <button type="button" class="nav-tab" data-view="tuition">Đối soát học phí</button>
+      </nav>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="btn-add-student" class="btn btn-secondary">+ Học sinh mới</button>
+      <button type="button" id="btn-open-quick-log" class="btn btn-primary btn-lg">+ Quick Log buổi học</button>
+    </div>
+  </header>
+
+  <div id="conflict-banner" class="conflict-banner hidden" role="alert">
+    <div>
+      <strong>Xung đột dữ liệu (409 Conflict):</strong> Hồ sơ học sinh vừa được cập nhật ở nơi khác (ví dụ bởi AI Agent hoặc tab khác).
+    </div>
+    <button type="button" id="btn-reload-conflict" class="btn btn-warning">Tải lại dữ liệu mới nhất</button>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2>Danh sách học sinh</h2>
+        <span id="student-count-badge" class="badge">0</span>
+      </div>
+      <div id="student-list" class="student-list"></div>
+    </aside>
+
+    <section class="workspace">
+      <!-- VIEW 1: STUDENT DETAIL & PROMPT BUILDER -->
+      <div id="view-student" class="view-panel">
+        <div id="empty-student-state" class="card empty-state hidden">
+          <p>Chưa có học sinh nào được chọn. Hãy chọn một học sinh ở cột trái hoặc tạo học sinh mới.</p>
+        </div>
+
+        <div id="student-detail-content" class="hidden">
+          <div class="detail-header card">
+            <div>
+              <div class="title-row">
+                <h1 id="detail-alias">—</h1>
+                <span id="detail-grade-badge" class="badge badge-info"></span>
+                <span id="detail-balance-badge" class="badge"></span>
+              </div>
+              <p id="detail-subtitle" class="muted"></p>
+            </div>
+            <div class="detail-header-actions">
+              <button type="button" id="btn-quick-log-current" class="btn btn-primary">+ Log buổi này</button>
+              <button type="button" id="btn-edit-profile" class="btn btn-secondary">Sửa hồ sơ</button>
+              <button type="button" id="btn-open-backups" class="btn btn-secondary">Backup / Khôi phục</button>
+            </div>
+          </div>
+
+          <!-- PROMPT BUILDER -->
+          <section class="card prompt-card">
+            <div class="card-header">
+              <div>
+                <h2>Prompt Builder (1-click Copy cho AI Agent)</h2>
+                <p class="muted">Tự động đóng gói hồ sơ, 5 buổi gần nhất, lỗ hổng đang mở, lộ trình và tài liệu đã tick.</p>
+              </div>
+              <label class="checkbox-field" for="prompt-ask-if-needed">
+                <input type="checkbox" id="prompt-ask-if-needed">
+                <span>Hỏi thêm dữ kiện nếu thiếu (trước khi làm)</span>
+              </label>
+            </div>
+            <label class="field prompt-custom-field" for="prompt-custom-input">
+              <span>Yêu cầu bổ sung cho lượt này (tùy chọn)</span>
+              <textarea id="prompt-custom-input" rows="2" placeholder="VD: Buổi này chỉ cho làm nguyên 1 đề giữa kì 90 phút, không cần tóm tắt lý thuyết..."></textarea>
+            </label>
+            <div class="prompt-buttons">
+              <button type="button" class="btn btn-accent prompt-copy-btn" data-mode="analyze">
+                1. Phân tích Quick Log &amp; cập nhật Lộ trình/Lỗ hổng
+              </button>
+              <button type="button" class="btn btn-accent prompt-copy-btn" data-mode="compact">
+                2. Soạn buổi thường - Gọn
+              </button>
+              <button type="button" class="btn btn-accent prompt-copy-btn" data-mode="full">
+                3. Soạn chuyên đề/Ôn thi - Trọn bộ
+              </button>
+            </div>
+            <details class="prompt-preview-details">
+              <summary>Xem trước &amp; chỉnh sửa prompt</summary>
+              <textarea id="prompt-preview" rows="8" placeholder="Bấm 1 trong 3 nút phía trên để tạo prompt, hoặc tự viết/chỉnh sửa trực tiếp tại đây..."></textarea>
+              <div class="inline-actions prompt-preview-actions">
+                <button type="button" id="btn-copy-prompt-preview" class="btn btn-sm btn-secondary">Copy nội dung trong ô</button>
+              </div>
+            </details>
+          </section>
+
+          <div class="two-col-grid">
+            <!-- MATERIAL SCANNER -->
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Tài liệu học tập (chỉ đọc)</h2>
+                  <p id="files-root-label" class="muted"></p>
+                </div>
+                <div class="inline-actions">
+                  <button type="button" id="btn-select-all-files" class="btn btn-sm btn-secondary">Chọn tất</button>
+                  <button type="button" id="btn-clear-files" class="btn btn-sm btn-secondary">Bỏ chọn</button>
+                  <button type="button" id="btn-refresh-files" class="btn btn-sm btn-secondary">Quét lại</button>
+                </div>
+              </div>
+              <div id="material-files-list" class="files-list"></div>
+            </section>
+
+            <!-- GAPS -->
+            <section class="card">
+              <div class="card-header">
+                <h2>Lỗ hổng kiến thức (Gaps)</h2>
+                <button type="button" id="btn-add-gap" class="btn btn-sm btn-primary">+ Thêm lỗ hổng</button>
+              </div>
+              <div id="gaps-list" class="stack-list"></div>
+            </section>
+          </div>
+
+          <!-- ROADMAP -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Lộ trình học tập (Roadmap)</h2>
+              <button type="button" id="btn-add-roadmap" class="btn btn-sm btn-primary">+ Thêm chuyên đề</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Chuyên đề / Chủ đề</th>
+                    <th>Mục tiêu / Ngày thi</th>
+                    <th>Trạng thái</th>
+                    <th>Mức độ thành thạo</th>
+                    <th>Ghi chú</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="roadmap-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- RECENT SESSIONS -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Nhật ký buổi học gần đây</h2>
+              <span id="sessions-count-label" class="muted"></span>
+            </div>
+            <div id="recent-sessions-list" class="stack-list"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- VIEW 2: TUITION LEDGER -->
+      <div id="view-tuition" class="view-panel hidden">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Tổng quan đối soát học phí (Học sinh đang học)</h2>
+              <p class="muted">Công thức: Tổng phải thu (buổi billable) − Tổng đã đóng = Số dư (&gt;0 còn nợ, &lt;0 đóng trước).</p>
+            </div>
+            <button type="button" id="btn-open-payment-modal" class="btn btn-primary">+ Ghi nhận đóng tiền</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Học sinh</th>
+                  <th>Đơn giá mặc định</th>
+                  <th>Buổi tính phí</th>
+                  <th>Tổng phải thu</th>
+                  <th>Tổng đã đóng</th>
+                  <th>Số dư / Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="tuition-overview-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="tuition-student-section" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h2 id="tuition-student-title">Chi tiết học phí</h2>
+              <p id="tuition-student-summary" class="muted"></p>
+            </div>
+            <div class="inline-actions">
+              <label for="tuition-month-filter" class="muted">Lọc tháng:</label>
+              <select id="tuition-month-filter" class="input-sm">
+                <option value="all">Tất cả các tháng</option>
+              </select>
+            </div>
+          </div>
+
+          <h3>Bảng tổng hợp theo tháng</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tháng</th>
+                  <th>Dạy (taught)</th>
+                  <th>Dạy bù (makeup)</th>
+                  <th>Nghỉ (cancelled)</th>
+                  <th>Phát sinh tháng</th>
+                  <th>Đã đóng trong tháng</th>
+                  <th>Số dư lũy kế</th>
+                </tr>
+              </thead>
+              <tbody id="tuition-months-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="two-col-grid mt-lg">
+            <div>
+              <h3>Lịch sử buổi học &amp; tính phí</h3>
+              <div id="tuition-sessions-list" class="stack-list"></div>
+            </div>
+            <div>
+              <h3>Lịch sử đóng tiền</h3>
+              <div id="tuition-payments-list" class="stack-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: QUICK / DETAILED LOG -->
+  <div id="modal-session" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-session-title">
+    <div class="modal-backdrop" data-close="modal-session"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-session-title">Quick Log buổi học</h2>
+        <button type="button" class="icon-btn" data-close="modal-session" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="form-session" class="modal-body">
+        <input type="hidden" id="session-edit-id">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Học sinh *</span>
+            <select id="session-student" required></select>
+          </label>
+          <label class="field">
+            <span>Ngày học *</span>
+            <input type="date" id="session-date" required>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Trạng thái buổi *</span>
+            <select id="session-status" required>
+              <option value="taught">Đã dạy (taught)</option>
+              <option value="makeup">Dạy bù (makeup)</option>
+              <option value="cancelled">Nghỉ / Hủy (cancelled)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Ghi chú nhanh (Quick Note)</span>
+            <input type="text" id="session-quick-note" placeholder="VD: Làm tốt đại số, hay nhầm dấu trừ...">
+          </label>
+        </div>
+
+        <details id="session-detailed-section">
+          <summary>Mở rộng: Chi tiết buổi học &amp; Học phí (Detailed Log)</summary>
+          <div class="detailed-fields">
+            <div class="form-grid-2">
+              <label class="field checkbox-field">
+                <input type="checkbox" id="session-billable" checked>
+                <span>Tính học phí buổi này (billable)</span>
+              </label>
+              <label class="field">
+                <span>Học phí áp dụng (VNĐ)</span>
+                <input type="number" id="session-rate" min="0" step="1000">
+              </label>
+            </div>
+            <label class="field">
+              <span>Chủ đề đã học (Topic)</span>
+              <input type="text" id="session-topic" placeholder="VD: Rút gọn biểu thức chứa căn">
+            </label>
+            <label class="field">
+              <span>Tình trạng BTVN (Homework)</span>
+              <input type="text" id="session-homework" placeholder="VD: Hoàn thành 8/10 bài, còn vướng bài 9, 10">
+            </label>
+            <label class="field">
+              <span>Lỗi sai / Lỗ hổng phát hiện (Mistakes)</span>
+              <textarea id="session-mistakes" rows="2" placeholder="VD: Quên điều kiện xác định trước khi rút gọn"></textarea>
+            </label>
+            <label class="field">
+              <span>Kế hoạch buổi tới (Next Plan)</span>
+              <textarea id="session-next-plan" rows="2" placeholder="VD: Ôn lại điều kiện xác định + luyện dạng tìm x nguyên"></textarea>
+            </label>
+          </div>
+        </details>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-session">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu buổi học</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: STUDENT PROFILE (CREATE / EDIT) -->
+  <div id="modal-profile" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-profile-title">
+    <div class="modal-backdrop" data-close="modal-profile"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-profile-title">Hồ sơ học sinh</h2>
+        <button type="button" class="icon-btn" data-close="modal-profile" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="form-profile" class="modal-body">
+        <input type="hidden" id="profile-mode" value="edit">
+        <div class="form-grid-2">
+          <label class="field" id="profile-id-wrap">
+            <span>Mã học sinh (ID, không dấu, gạch nối) *</span>
+            <input type="text" id="profile-id" placeholder="vd: minh-toan-8" pattern="[a-z0-9][a-z0-9-]{0,63}">
+          </label>
+          <label class="field">
+            <span>Biệt danh / Tên gọi (Alias) *</span>
+            <input type="text" id="profile-alias" required placeholder="VD: Minh (không ghi tên thật/SĐT phụ huynh)">
+          </label>
+        </div>
+        <div class="form-grid-3">
+          <label class="field">
+            <span>Lớp (Grade)</span>
+            <input type="text" id="profile-grade" placeholder="VD: 10">
+          </label>
+          <label class="field">
+            <span>Môn (Subject)</span>
+            <input type="text" id="profile-subject" placeholder="VD: Toán">
+          </label>
+          <label class="field">
+            <span>Học phí mặc định (VNĐ/buổi) *</span>
+            <input type="number" id="profile-rate" min="0" step="1000" required>
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Bộ sách (Textbook)</span>
+            <input type="text" id="profile-textbook" placeholder="VD: Kết nối tri thức">
+          </label>
+          <label class="field">
+            <span>Lịch học (Schedule)</span>
+            <input type="text" id="profile-schedule" placeholder="VD: T3 &amp; T6 19:30">
+          </label>
+        </div>
+        <label class="field">
+          <span>Thư mục tài liệu (tương đối từ thư mục gốc)</span>
+          <input type="text" id="profile-material-dir" placeholder="VD: Toan-10/Hoc-sinh-A">
+        </label>
+        <label class="field">
+          <span>Mục tiêu học tập (Goal)</span>
+          <input type="text" id="profile-goal" placeholder="VD: Thi vào 10 / 8+ học kì">
+        </label>
+        <label class="field">
+          <span>Ghi chú chung</span>
+          <textarea id="profile-notes" rows="2"></textarea>
+        </label>
+        <label class="field checkbox-field">
+          <input type="checkbox" id="profile-active" checked>
+          <span>Đang theo học (Active)</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-profile">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu hồ sơ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ROADMAP ITEM -->
+  <div id="modal-roadmap" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-roadmap-title">
+    <div class="modal-backdrop" data-close="modal-roadmap"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-roadmap-title">Chuyên đề lộ trình</h2>
+        <button type="button" class="icon-btn" data-close="modal-roadmap" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="form-roadmap" class="modal-body">
+        <input type="hidden" id="roadmap-edit-id">
+        <label class="field">
+          <span>Tên chuyên đề / Chủ đề *</span>
+          <input type="text" id="roadmap-topic" required>
+        </label>
+        <label class="field">
+          <span>Mục tiêu / Ngày thi</span>
+          <input type="text" id="roadmap-exam-date" placeholder="VD: 2026-12-25 hoặc Thi GKI">
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Trạng thái</span>
+            <select id="roadmap-status">
+              <option value="Chưa học">Chưa học</option>
+              <option value="Đang học">Đang học</option>
+              <option value="Cần ôn lại">Cần ôn lại</option>
+              <option value="Ổn">Ổn</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Mức độ thành thạo</span>
+            <select id="roadmap-mastery">
+              <option value="Chưa đánh giá">Chưa đánh giá</option>
+              <option value="Chưa làm được">Chưa làm được</option>
+              <option value="Cần hướng dẫn">Cần hướng dẫn</option>
+              <option value="Độc lập cơ bản">Độc lập cơ bản</option>
+              <option value="Vận dụng">Vận dụng</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Ghi chú</span>
+          <textarea id="roadmap-note" rows="2"></textarea>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-roadmap">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu chuyên đề</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GAP ITEM -->
+  <div id="modal-gap" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-gap-title">
+    <div class="modal-backdrop" data-close="modal-gap"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-gap-title">Thêm lỗ hổng kiến thức</h2>
+        <button type="button" class="icon-btn" data-close="modal-gap" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="form-gap" class="modal-body">
+        <label class="field">
+          <span>Tiêu đề lỗ hổng *</span>
+          <input type="text" id="gap-title" required placeholder="VD: Hay quên điều kiện mẫu thức khác 0">
+        </label>
+        <label class="field">
+          <span>Chi tiết / Ví dụ sai</span>
+          <textarea id="gap-detail" rows="3"></textarea>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-gap">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu lỗ hổng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PAYMENT -->
+  <div id="modal-payment" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title">
+    <div class="modal-backdrop" data-close="modal-payment"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-payment-title">Ghi nhận đóng tiền</h2>
+        <button type="button" class="icon-btn" data-close="modal-payment" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="form-payment" class="modal-body">
+        <label class="field">
+          <span>Học sinh *</span>
+          <select id="payment-student" required></select>
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Ngày đóng *</span>
+            <input type="date" id="payment-date" required>
+          </label>
+          <label class="field">
+            <span>Số tiền (VNĐ) *</span>
+            <input type="number" id="payment-amount" min="1000" step="1000" required>
+          </label>
+        </div>
+        <label class="field">
+          <span>Hình thức</span>
+          <input type="text" id="payment-method" value="Chuyển khoản">
+        </label>
+        <label class="field">
+          <span>Ghi chú</span>
+          <input type="text" id="payment-note" placeholder="VD: Đóng học phí tháng 12">
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-payment">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu thanh toán</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKUPS -->
+  <div id="modal-backups" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-backups-title">
+    <div class="modal-backdrop" data-close="modal-backups"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-backups-title">Lịch sử Backup &amp; Khôi phục</h2>
+        <button type="button" class="icon-btn" data-close="modal-backups" aria-label="Đóng">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Hệ thống tự động lưu tối đa 30 bản backup gần nhất trước mỗi lần ghi. Khôi phục sẽ tạo 1 bản backup trạng thái hiện tại trước khi hoàn nguyên.</p>
+        <div id="backups-list" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

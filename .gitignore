@@ -1,0 +1,8 @@
+# Local student data & auto backups (private)
+data/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
