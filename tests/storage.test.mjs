@@ -252,4 +252,33 @@ describe('storage.mjs', () => {
       assert.ok(listResults.every((r) => r.corrupted.length === 0 && r.students.length === 1));
     });
   });
+
+  it('validates optional adjustments while preserving compatibility for legacy payloads', () => {
+    const legacy = makeSampleStudent('hs-legacy');
+    assert.deepEqual(validateStudentSchema(legacy), legacy);
+
+    const withAdj = {
+      ...legacy,
+      adjustments: [{ id: 'adj_1', date: '2026-12-09', amount: 500000, reason: 'Nợ 2 buổi cũ' }],
+    };
+    assert.deepEqual(validateStudentSchema(withAdj), withAdj);
+
+    assert.throws(
+      () =>
+        validateStudentSchema({
+          ...legacy,
+          adjustments: [{ id: 'adj_0', date: '2026-12-09', amount: 0, reason: 'Không hợp lệ' }],
+        }),
+      ValidationError
+    );
+
+    assert.throws(
+      () =>
+        validateStudentSchema({
+          ...legacy,
+          adjustments: [{ id: 'adj_blank', date: '2026-12-09', amount: -100000, reason: '   ' }],
+        }),
+      ValidationError
+    );
+  });
 });

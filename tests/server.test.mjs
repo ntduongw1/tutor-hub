@@ -419,4 +419,76 @@ describe('server.mjs HTTP API', () => {
       }
     });
   });
+
+  it('supports manual tuition adjustments CRUD, optimistic lock, and rejects invalid adjustment inputs', async () => {
+    await withTestServer(async ({ baseUrl }) => {
+      const created = await reqJson(baseUrl, '/api/students', {
+        method: 'POST',
+        body: JSON.stringify({ meta: { id: 'hs-adj' }, profile: { alias: 'Bean', defaultRate: 250000 } }),
+      });
+      assert.equal(created.status, 201);
+      let updatedAt = created.data.student.meta.updatedAt;
+
+      const putAdjBlocked = await reqJson(baseUrl, '/api/students/hs-adj', {
+        method: 'PUT',
+        body: JSON.stringify({ expectedUpdatedAt: updatedAt, adjustments: [] }),
+      });
+      assert.equal(putAdjBlocked.status, 400);
+
+      for (const badPayload of [
+        { date: '2026-12-10', amount: 0, reason: 'Không hợp lệ' },
+        { date: '2026-12-10', amount: true, reason: 'Sai kiểu' },
+        { date: '2026-12-10', amount: 250000, reason: '   ' },
+      ]) {
+        const badRes = await reqJson(baseUrl, '/api/students/hs-adj/adjustments', {
+          method: 'POST',
+          body: JSON.stringify({ expectedUpdatedAt: updatedAt, ...badPayload }),
+        });
+        assert.equal(badRes.status, 400);
+      }
+
+      const adjCreate = await reqJson(baseUrl, '/api/students/hs-adj/adjustments', {
+        method: 'POST',
+        body: JSON.stringify({
+          expectedUpdatedAt: updatedAt,
+          date: '2026-12-10',
+          amount: 500000,
+          reason: 'Nợ 2 buổi cũ',
+        }),
+      });
+      assert.equal(adjCreate.status, 201);
+      assert.equal(adjCreate.data.ledger.totalAdjusted, 500000);
+      assert.equal(adjCreate.data.ledger.balance, 500000);
+      const staleToken = updatedAt;
+      updatedAt = adjCreate.data.student.meta.updatedAt;
+
+      const adjConflict = await reqJson(baseUrl, `/api/students/hs-adj/adjustments/${adjCreate.data.adjustment.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ expectedUpdatedAt: staleToken, amount: 250000 }),
+      });
+      assert.equal(adjConflict.status, 409);
+
+      const adjUpdate = await reqJson(baseUrl, `/api/students/hs-adj/adjustments/${adjCreate.data.adjustment.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          expectedUpdatedAt: updatedAt,
+          amount: -250000,
+          reason: 'Điều chỉnh giảm 1 buổi',
+        }),
+      });
+      assert.equal(adjUpdate.status, 200);
+      assert.equal(adjUpdate.data.ledger.totalAdjusted, -250000);
+      assert.equal(adjUpdate.data.ledger.balance, -250000);
+      assert.equal(adjUpdate.data.ledger.status, 'prepaid');
+      updatedAt = adjUpdate.data.student.meta.updatedAt;
+
+      const adjDelete = await reqJson(baseUrl, `/api/students/hs-adj/adjustments/${adjCreate.data.adjustment.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ expectedUpdatedAt: updatedAt }),
+      });
+      assert.equal(adjDelete.status, 200);
+      assert.equal(adjDelete.data.ledger.totalAdjusted, 0);
+      assert.equal(adjDelete.data.ledger.balance, 0);
+    });
+  });
 });

@@ -169,9 +169,12 @@
           <div class="card-header">
             <div>
               <h2>Tổng quan đối soát học phí (Học sinh đang học)</h2>
-              <p class="muted">Công thức: Tổng phải thu (buổi billable) − Tổng đã đóng = Số dư (&gt;0 còn nợ, &lt;0 đóng trước).</p>
+              <p class="muted">Công thức: Tổng phải thu (buổi billable) + Điều chỉnh − Tổng đã đóng = Số dư (&gt;0 còn nợ, &lt;0 đóng trước).</p>
             </div>
-            <button type="button" id="btn-open-payment-modal" class="btn btn-primary">+ Ghi nhận đóng tiền</button>
+            <div class="inline-actions">
+              <button type="button" id="btn-open-adjustment-modal" class="btn btn-secondary">+ Điều chỉnh</button>
+              <button type="button" id="btn-open-payment-modal" class="btn btn-primary">+ Ghi nhận đóng tiền</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -181,6 +184,7 @@
                   <th>Đơn giá mặc định</th>
                   <th>Buổi tính phí</th>
                   <th>Tổng phải thu</th>
+                  <th>Điều chỉnh</th>
                   <th>Tổng đã đóng</th>
                   <th>Số dư / Trạng thái</th>
                   <th>Thao tác</th>
@@ -215,6 +219,7 @@
                   <th>Dạy bù (makeup)</th>
                   <th>Nghỉ (cancelled)</th>
                   <th>Phát sinh tháng</th>
+                  <th>Điều chỉnh</th>
                   <th>Đã đóng trong tháng</th>
                   <th>Số dư lũy kế</th>
                 </tr>
@@ -232,6 +237,14 @@
               <h3>Lịch sử đóng tiền</h3>
               <div id="tuition-payments-list" class="stack-list"></div>
             </div>
+          </div>
+
+          <div class="mt-lg">
+            <div class="card-header">
+              <h3>Lịch sử điều chỉnh</h3>
+              <button type="button" id="btn-add-student-adjustment" class="btn btn-sm btn-secondary">+ Thêm điều chỉnh</button>
+            </div>
+            <div id="tuition-adjustments-list" class="stack-list"></div>
           </div>
         </section>
       </div>
@@ -492,6 +505,67 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-close="modal-payment">Hủy</button>
           <button type="submit" class="btn btn-primary">Lưu thanh toán</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADJUSTMENT -->
+  <div id="modal-adjustment" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-adjustment-title">
+    <div class="modal-backdrop" data-close="modal-adjustment"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-adjustment-title">Điều chỉnh học phí</h2>
+        <button type="button" class="icon-btn" data-close="modal-adjustment" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="form-adjustment" class="modal-body">
+        <input type="hidden" id="adjustment-edit-id">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Học sinh *</span>
+            <select id="adjustment-student" required></select>
+          </label>
+          <label class="field">
+            <span>Ngày bút toán *</span>
+            <input type="date" id="adjustment-date" required>
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Hướng điều chỉnh *</span>
+            <select id="adjustment-direction">
+              <option value="debit">+ Cộng nợ / phải thu thêm</option>
+              <option value="credit">− Trừ nợ / đóng trước / miễn giảm</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Cách nhập *</span>
+            <select id="adjustment-mode">
+              <option value="sessions">Theo số buổi</option>
+              <option value="amount">Theo số tiền (VNĐ)</option>
+            </select>
+          </label>
+        </div>
+        <div id="adjustment-sessions-wrap">
+          <label class="field">
+            <span>Số buổi *</span>
+            <input type="number" id="adjustment-sessions" min="0.25" step="0.25" value="1">
+          </label>
+          <p id="adjustment-preview" class="muted"></p>
+        </div>
+        <div id="adjustment-amount-wrap" class="hidden">
+          <label class="field">
+            <span>Số tiền (VNĐ) *</span>
+            <input type="number" id="adjustment-amount" min="1000" step="1000">
+          </label>
+        </div>
+        <label class="field">
+          <span>Lý do điều chỉnh *</span>
+          <input type="text" id="adjustment-reason" required placeholder="VD: Nợ 2 buổi tồn trước khi dùng app">
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-adjustment">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu điều chỉnh</button>
         </div>
       </form>
     </div>

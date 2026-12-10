@@ -83,6 +83,7 @@ describe('tuition.mjs', () => {
       cancelled: 0,
       billableCount: 2,
       monthlyCharged: 600000,
+      monthlyAdjusted: 0,
       monthlyPaid: 400000,
       monthlyNet: 200000,
       cumulativeBalance: 200000,
@@ -94,6 +95,7 @@ describe('tuition.mjs', () => {
       cancelled: 0,
       billableCount: 1,
       monthlyCharged: 300000,
+      monthlyAdjusted: 0,
       monthlyPaid: 1100000,
       monthlyNet: -800000,
       cumulativeBalance: -600000,
@@ -107,7 +109,37 @@ describe('tuition.mjs', () => {
       payments: [{ id: 'p1', date: '2026-12-01', amount: 500000 }],
     });
     const ledger = calculateLedger(student);
+    assert.equal(ledger.totalAdjusted, 0);
     assert.equal(ledger.status, 'prepaid');
     assert.equal(ledger.prepaidSessionsEstimated, null);
+  });
+
+  it('applies positive and negative manual adjustments across months without affecting session counts', () => {
+    const student = {
+      ...makeStudent({
+        defaultRate: 250000,
+        sessions: [{ id: 's1', date: '2026-12-05', status: 'taught', billable: true, rateApplied: 250000 }],
+        payments: [{ id: 'p1', date: '2026-12-08', amount: 300000 }],
+      }),
+      adjustments: [
+        { id: 'adj_1', date: '2026-11-30', amount: 500000, reason: 'Nợ 2 buổi tồn trước khi dùng app' },
+        { id: 'adj_2', date: '2026-12-09', amount: -100000, reason: 'Giảm học phí' },
+      ],
+    };
+
+    const ledger = calculateLedger(student);
+    assert.equal(ledger.totalCharged, 250000);
+    assert.equal(ledger.totalAdjusted, 400000);
+    assert.equal(ledger.totalPaid, 300000);
+    assert.equal(ledger.balance, 350000);
+    assert.equal(ledger.status, 'owed');
+    assert.equal(ledger.counts.billable, 1);
+    assert.equal(ledger.months[0].month, '2026-11');
+    assert.equal(ledger.months[0].monthlyAdjusted, 500000);
+    assert.equal(ledger.months[0].cumulativeBalance, 500000);
+    assert.equal(ledger.months[1].month, '2026-12');
+    assert.equal(ledger.months[1].monthlyAdjusted, -100000);
+    assert.equal(ledger.months[1].monthlyNet, -150000);
+    assert.equal(ledger.months[1].cumulativeBalance, 350000);
   });
 });

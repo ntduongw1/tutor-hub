@@ -45,6 +45,7 @@ const els = {
   tuitionMonthsTbody: document.getElementById('tuition-months-tbody'),
   tuitionSessionsList: document.getElementById('tuition-sessions-list'),
   tuitionPaymentsList: document.getElementById('tuition-payments-list'),
+  tuitionAdjustmentsList: document.getElementById('tuition-adjustments-list'),
 };
 
 function escapeHtml(str) {
@@ -58,6 +59,12 @@ function escapeHtml(str) {
 
 function formatMoney(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
+}
+
+function formatSignedMoney(amount) {
+  const num = Number(amount || 0);
+  if (num === 0) return '0 đ';
+  return num > 0 ? `+${formatMoney(num)}` : `−${formatMoney(Math.abs(num))}`;
 }
 
 function getTodayDate() {
@@ -459,7 +466,7 @@ function renderRecentSessions() {
 function renderTuitionOverview() {
   const activeStudents = state.students.filter((s) => s.profile.active !== false);
   if (activeStudents.length === 0) {
-    els.tuitionOverviewTbody.innerHTML = '<tr><td colspan="7" class="muted">Không có học sinh đang học.</td></tr>';
+    els.tuitionOverviewTbody.innerHTML = '<tr><td colspan="8" class="muted">Không có học sinh đang học.</td></tr>';
     return;
   }
 
@@ -473,11 +480,13 @@ function renderTuitionOverview() {
           <td>${formatMoney(s.profile.defaultRate)}</td>
           <td>${l.counts.billable} buổi</td>
           <td>${formatMoney(l.totalCharged)}</td>
+          <td>${formatSignedMoney(l.totalAdjusted)}</td>
           <td>${formatMoney(l.totalPaid)}</td>
           <td><span class="${bal.cls}">${escapeHtml(bal.text)}</span></td>
           <td>
             <div class="inline-actions">
               <button type="button" class="btn btn-sm btn-secondary" data-inspect-tuition="${escapeHtml(s.id)}">Xem chi tiết</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-adjust-student="${escapeHtml(s.id)}">Điều chỉnh</button>
               <button type="button" class="btn btn-sm btn-primary" data-pay-student="${escapeHtml(s.id)}">+ Đóng tiền</button>
             </div>
           </td>
@@ -493,6 +502,9 @@ function renderTuitionOverview() {
       renderSidebar();
       await loadStudentDetail(state.selectedId);
     });
+  });
+  els.tuitionOverviewTbody.querySelectorAll('[data-adjust-student]').forEach((btn) => {
+    btn.addEventListener('click', () => openAdjustmentModal(btn.dataset.adjustStudent));
   });
   els.tuitionOverviewTbody.querySelectorAll('[data-pay-student]').forEach((btn) => {
     btn.addEventListener('click', () => openPaymentModal(btn.dataset.payStudent));
@@ -510,7 +522,7 @@ function renderTuitionDetail() {
   els.tuitionStudentSection.classList.remove('hidden');
   els.tuitionStudentTitle.textContent = `Chi tiết học phí — ${st.profile.alias}`;
   const bal = formatBalanceBadge(ledger);
-  els.tuitionStudentSummary.textContent = `Tổng phải thu: ${formatMoney(ledger.totalCharged)} · Tổng đã đóng: ${formatMoney(ledger.totalPaid)} · ${bal.text}`;
+  els.tuitionStudentSummary.textContent = `Tổng phải thu: ${formatMoney(ledger.totalCharged)} · Điều chỉnh: ${formatSignedMoney(ledger.totalAdjusted)} · Tổng đã đóng: ${formatMoney(ledger.totalPaid)} · ${bal.text}`;
 
   if (state.tuitionMonthFilter !== 'all' && !ledger.months.some((m) => m.month === state.tuitionMonthFilter)) {
     state.tuitionMonthFilter = 'all';
@@ -529,7 +541,7 @@ function renderTuitionDetail() {
       : ledger.months.filter((m) => m.month === state.tuitionMonthFilter);
 
   if (filteredMonths.length === 0) {
-    els.tuitionMonthsTbody.innerHTML = '<tr><td colspan="7" class="muted">Chưa có dữ liệu phát sinh.</td></tr>';
+    els.tuitionMonthsTbody.innerHTML = '<tr><td colspan="8" class="muted">Chưa có dữ liệu phát sinh.</td></tr>';
   } else {
     els.tuitionMonthsTbody.innerHTML = filteredMonths
       .map(
@@ -540,6 +552,7 @@ function renderTuitionDetail() {
           <td>${m.makeup}</td>
           <td>${m.cancelled}</td>
           <td>${formatMoney(m.monthlyCharged)}</td>
+          <td>${formatSignedMoney(m.monthlyAdjusted)}</td>
           <td>${formatMoney(m.monthlyPaid)}</td>
           <td><strong>${formatMoney(m.cumulativeBalance)}</strong></td>
         </tr>
@@ -606,6 +619,38 @@ function renderTuitionDetail() {
 
   els.tuitionPaymentsList.querySelectorAll('[data-delete-payment]').forEach((btn) => {
     btn.addEventListener('click', () => deletePayment(st.meta.id, btn.dataset.deletePayment));
+  });
+
+  const adjustments = [...(st.adjustments || [])]
+    .filter((a) => state.tuitionMonthFilter === 'all' || a.date.startsWith(state.tuitionMonthFilter))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+  els.tuitionAdjustmentsList.innerHTML = adjustments.length
+    ? adjustments
+        .map(
+          (a) => `
+          <div class="list-card">
+            <div class="list-card-top">
+              <div>
+                <strong>${escapeHtml(a.date)}</strong> · <span class="badge ${a.amount > 0 ? 'badge-danger' : 'badge-success'}">${escapeHtml(formatSignedMoney(a.amount))}</span>
+                <span>${escapeHtml(a.reason)}</span>
+              </div>
+              <div class="inline-actions">
+                <button type="button" class="btn btn-sm btn-secondary" data-edit-adjustment="${escapeHtml(a.id)}">Sửa</button>
+                <button type="button" class="btn btn-sm btn-danger" data-delete-adjustment="${escapeHtml(a.id)}">Xóa</button>
+              </div>
+            </div>
+          </div>
+        `
+        )
+        .join('')
+    : '<p class="muted">Chưa có bút toán điều chỉnh trong bộ lọc.</p>';
+
+  els.tuitionAdjustmentsList.querySelectorAll('[data-edit-adjustment]').forEach((btn) => {
+    btn.addEventListener('click', () => openAdjustmentModal(st.meta.id, btn.dataset.editAdjustment));
+  });
+  els.tuitionAdjustmentsList.querySelectorAll('[data-delete-adjustment]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteAdjustment(st.meta.id, btn.dataset.deleteAdjustment));
   });
 }
 
@@ -830,6 +875,26 @@ async function deletePayment(studentId, paymentId) {
   }
 }
 
+async function deleteAdjustment(studentId, adjustmentId) {
+  if (state.isLoadingDetail) {
+    showToast('Đang tải hồ sơ học sinh, vui lòng đợi xong trước khi thao tác.', true);
+    return;
+  }
+  if (!confirm('Xóa bút toán điều chỉnh này?')) return;
+  try {
+    const expectedUpdatedAt =
+      state.currentStudent?.meta.id === studentId ? state.currentStudent.meta.updatedAt : undefined;
+    await api(`/api/students/${encodeURIComponent(studentId)}/adjustments/${encodeURIComponent(adjustmentId)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ expectedUpdatedAt }),
+    });
+    showToast('Đã xóa bút toán điều chỉnh.');
+    await loadStudents(true);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 function openProfileModal(mode) {
   document.getElementById('profile-mode').value = mode;
   const idInput = document.getElementById('profile-id');
@@ -968,6 +1033,80 @@ function openPaymentModal(studentId = state.selectedId) {
   openModal('modal-payment');
 }
 
+function updateAdjustmentPreview() {
+  const previewEl = document.getElementById('adjustment-preview');
+  const studentId = document.getElementById('adjustment-student').value;
+  const st = state.students.find((s) => s.id === studentId);
+  const rate = Number(st?.profile?.defaultRate || 0);
+  const sessions = Number(document.getElementById('adjustment-sessions').value || 0);
+  const direction = document.getElementById('adjustment-direction').value;
+  if (rate <= 0) {
+    previewEl.textContent = 'Học sinh chưa có đơn giá mặc định (> 0) — hãy chuyển sang nhập theo số tiền (VNĐ).';
+    return;
+  }
+  const total = Math.round(sessions * rate);
+  const signed = direction === 'credit' ? -total : total;
+  previewEl.textContent = `Quy đổi: ${sessions} buổi × ${formatMoney(rate)} = ${formatSignedMoney(signed)}`;
+}
+
+function syncAdjustmentModeUI() {
+  const mode = document.getElementById('adjustment-mode').value;
+  const sessionsWrap = document.getElementById('adjustment-sessions-wrap');
+  const amountWrap = document.getElementById('adjustment-amount-wrap');
+  const sessionsInput = document.getElementById('adjustment-sessions');
+  const amountInput = document.getElementById('adjustment-amount');
+
+  const isSessions = mode === 'sessions';
+  sessionsWrap.classList.toggle('hidden', !isSessions);
+  amountWrap.classList.toggle('hidden', isSessions);
+  sessionsInput.required = isSessions;
+  amountInput.required = !isSessions;
+  if (isSessions) updateAdjustmentPreview();
+}
+
+function openAdjustmentModal(studentId = state.selectedId, editId = null) {
+  const select = document.getElementById('adjustment-student');
+  select.innerHTML = state.students
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.profile.alias)}</option>`)
+    .join('');
+
+  const editInput = document.getElementById('adjustment-edit-id');
+  if (editId) {
+    const st = getReadyCurrentStudent();
+    if (!st) return;
+    const item = (st.adjustments || []).find((a) => a.id === editId);
+    if (!item) return;
+
+    select.value = st.meta.id;
+    select.disabled = true;
+    editInput.value = item.id;
+    document.getElementById('modal-adjustment-title').textContent = 'Sửa điều chỉnh học phí';
+    document.getElementById('adjustment-date').value = item.date;
+    document.getElementById('adjustment-direction').value = item.amount < 0 ? 'credit' : 'debit';
+    document.getElementById('adjustment-mode').value = 'amount';
+    document.getElementById('adjustment-sessions').value = 1;
+    document.getElementById('adjustment-amount').value = Math.abs(item.amount);
+    document.getElementById('adjustment-reason').value = item.reason;
+  } else {
+    select.disabled = false;
+    if (studentId) select.value = studentId;
+    const st = state.students.find((s) => s.id === select.value);
+    const rate = Number(st?.profile?.defaultRate || 0);
+
+    editInput.value = '';
+    document.getElementById('modal-adjustment-title').textContent = 'Điều chỉnh học phí';
+    document.getElementById('adjustment-date').value = getTodayDate();
+    document.getElementById('adjustment-direction').value = 'debit';
+    document.getElementById('adjustment-mode').value = rate > 0 ? 'sessions' : 'amount';
+    document.getElementById('adjustment-sessions').value = 1;
+    document.getElementById('adjustment-amount').value = rate > 0 ? rate : 250000;
+    document.getElementById('adjustment-reason').value = '';
+  }
+
+  syncAdjustmentModeUI();
+  openModal('modal-adjustment');
+}
+
 async function openBackupsModal(studentId = null, isCorrupted = false) {
   const targetId = studentId || getReadyCurrentStudent()?.meta?.id;
   if (!targetId) return;
@@ -1056,6 +1195,16 @@ function setupEventListeners() {
     openModal('modal-gap');
   });
   document.getElementById('btn-open-payment-modal').addEventListener('click', () => openPaymentModal(state.selectedId));
+  document.getElementById('btn-open-adjustment-modal').addEventListener('click', () => openAdjustmentModal(state.selectedId));
+  document.getElementById('btn-add-student-adjustment').addEventListener('click', () => {
+    const st = getReadyCurrentStudent();
+    if (!st) return;
+    openAdjustmentModal(st.meta.id);
+  });
+  document.getElementById('adjustment-student').addEventListener('change', updateAdjustmentPreview);
+  document.getElementById('adjustment-direction').addEventListener('change', updateAdjustmentPreview);
+  document.getElementById('adjustment-sessions').addEventListener('input', updateAdjustmentPreview);
+  document.getElementById('adjustment-mode').addEventListener('change', syncAdjustmentModeUI);
 
   document.getElementById('btn-select-all-files').addEventListener('click', () => {
     state.filesResult.files.forEach((f) => state.selectedFiles.add(f.relativePath));
@@ -1268,6 +1417,63 @@ function setupEventListeners() {
       });
       closeModal('modal-payment');
       showToast('Đã ghi nhận thanh toán.');
+      state.selectedId = studentId;
+      await loadStudents(true);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  document.getElementById('form-adjustment').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const studentId = document.getElementById('adjustment-student').value;
+    const editId = document.getElementById('adjustment-edit-id').value;
+    const direction = document.getElementById('adjustment-direction').value;
+    const mode = document.getElementById('adjustment-mode').value;
+    const st = state.students.find((s) => s.id === studentId);
+    const rate = Number(st?.profile?.defaultRate || 0);
+
+    const positiveAmount =
+      mode === 'sessions'
+        ? Math.round(Number(document.getElementById('adjustment-sessions').value || 0) * rate)
+        : Number(document.getElementById('adjustment-amount').value || 0);
+
+    if (!Number.isFinite(positiveAmount) || positiveAmount <= 0) {
+      showToast('Số tiền điều chỉnh phải lớn hơn 0.', true);
+      return;
+    }
+
+    const reason = document.getElementById('adjustment-reason').value.trim();
+    if (!reason) {
+      showToast('Vui lòng nhập lý do điều chỉnh.', true);
+      return;
+    }
+
+    const payload = {
+      date: document.getElementById('adjustment-date').value,
+      amount: direction === 'credit' ? -positiveAmount : positiveAmount,
+      reason,
+      expectedUpdatedAt:
+        state.currentStudent?.meta.id === studentId
+          ? state.currentStudent.meta.updatedAt
+          : st?.meta?.updatedAt,
+    };
+
+    try {
+      if (editId) {
+        await api(`/api/students/${encodeURIComponent(studentId)}/adjustments/${encodeURIComponent(editId)}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        showToast('Đã cập nhật bút toán điều chỉnh.');
+      } else {
+        await api(`/api/students/${encodeURIComponent(studentId)}/adjustments`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        showToast('Đã lưu bút toán điều chỉnh.');
+      }
+      closeModal('modal-adjustment');
       state.selectedId = studentId;
       await loadStudents(true);
     } catch (err) {

@@ -272,8 +272,8 @@ export function createAppServer(options = {}) {
         }
         if (method === 'PUT') {
           const body = await readJsonBody(req);
-          if (body.sessions !== undefined || body.payments !== undefined) {
-            throw new ValidationError('Use /sessions and /payments endpoints to modify sessions or payments');
+          if (body.sessions !== undefined || body.payments !== undefined || body.adjustments !== undefined) {
+            throw new ValidationError('Use /sessions, /payments, and /adjustments endpoints to modify ledger entries');
           }
           if (body.profile !== undefined && (!body.profile || typeof body.profile !== 'object' || Array.isArray(body.profile))) {
             throw new ValidationError('profile must be an object');
@@ -434,6 +434,84 @@ export function createAppServer(options = {}) {
               throw new NotFoundError(`Payment "${paymentId}" not found`);
             }
             return { ...existing, payments: existing.payments.filter((p) => p.id !== paymentId) };
+          },
+          { dataDir, expectedUpdatedAt }
+        );
+        sendJson(res, 200, { student: saved, ledger: calculateLedger(saved) });
+        return;
+      }
+
+      const adjustmentsMatch = pathname.match(/^\/api\/students\/([^/]+)\/adjustments$/);
+      if (adjustmentsMatch && method === 'POST') {
+        const id = safeDecodeURIComponent(adjustmentsMatch[1]);
+        const body = await readJsonBody(req);
+        const expectedUpdatedAt = getExpectedUpdatedAt(req, body);
+
+        let newAdjustment;
+        const saved = await writeStudent(
+          id,
+          (existing) => {
+            const now = new Date().toISOString();
+            newAdjustment = {
+              id: `adj_${crypto.randomUUID().slice(0, 8)}`,
+              date: body.date !== undefined ? body.date : getTodayDateString(),
+              amount: parseStrictNumber(body.amount, 'amount'),
+              reason: parseOptionalString(body.reason, '', 'reason').trim(),
+              createdAt: now,
+              updatedAt: now,
+            };
+            return { ...existing, adjustments: [...(existing.adjustments ?? []), newAdjustment] };
+          },
+          { dataDir, expectedUpdatedAt }
+        );
+        sendJson(res, 201, { adjustment: newAdjustment, student: saved, ledger: calculateLedger(saved) });
+        return;
+      }
+
+      const adjustmentItemMatch = pathname.match(/^\/api\/students\/([^/]+)\/adjustments\/([^/]+)$/);
+      if (adjustmentItemMatch && (method === 'PUT' || method === 'DELETE')) {
+        const id = safeDecodeURIComponent(adjustmentItemMatch[1]);
+        const adjustmentId = safeDecodeURIComponent(adjustmentItemMatch[2]);
+        const body = await readJsonBody(req);
+        const expectedUpdatedAt = getExpectedUpdatedAt(req, body);
+
+        if (method === 'PUT') {
+          let updatedAdjustment;
+          const saved = await writeStudent(
+            id,
+            (existing) => {
+              const currentList = existing.adjustments ?? [];
+              const idx = currentList.findIndex((a) => a.id === adjustmentId);
+              if (idx === -1) {
+                throw new NotFoundError(`Adjustment "${adjustmentId}" not found`);
+              }
+              const prev = currentList[idx];
+              updatedAdjustment = {
+                ...prev,
+                date: body.date !== undefined ? body.date : prev.date,
+                amount: parseStrictNumber(body.amount, 'amount', prev.amount),
+                reason: parseOptionalString(body.reason, prev.reason, 'reason').trim(),
+                updatedAt: new Date().toISOString(),
+              };
+              const adjustments = [...currentList];
+              adjustments[idx] = updatedAdjustment;
+              return { ...existing, adjustments };
+            },
+            { dataDir, expectedUpdatedAt }
+          );
+          sendJson(res, 200, { adjustment: updatedAdjustment, student: saved, ledger: calculateLedger(saved) });
+          return;
+        }
+
+        const saved = await writeStudent(
+          id,
+          (existing) => {
+            const currentList = existing.adjustments ?? [];
+            const exists = currentList.some((a) => a.id === adjustmentId);
+            if (!exists) {
+              throw new NotFoundError(`Adjustment "${adjustmentId}" not found`);
+            }
+            return { ...existing, adjustments: currentList.filter((a) => a.id !== adjustmentId) };
           },
           { dataDir, expectedUpdatedAt }
         );
