@@ -1050,16 +1050,26 @@ function updateAdjustmentPreview() {
 }
 
 function syncAdjustmentModeUI() {
-  const mode = document.getElementById('adjustment-mode').value;
+  const modeSelect = document.getElementById('adjustment-mode');
+  const st = state.students.find((s) => s.id === document.getElementById('adjustment-student').value);
+  const hasRate = Number(st?.profile?.defaultRate || 0) > 0;
+  const sessionsOption = modeSelect.querySelector('option[value="sessions"]');
+  if (sessionsOption) sessionsOption.disabled = !hasRate;
+  if (!hasRate && modeSelect.value === 'sessions') {
+    modeSelect.value = 'amount';
+  }
+
   const sessionsWrap = document.getElementById('adjustment-sessions-wrap');
   const amountWrap = document.getElementById('adjustment-amount-wrap');
   const sessionsInput = document.getElementById('adjustment-sessions');
   const amountInput = document.getElementById('adjustment-amount');
 
-  const isSessions = mode === 'sessions';
+  const isSessions = modeSelect.value === 'sessions';
   sessionsWrap.classList.toggle('hidden', !isSessions);
   amountWrap.classList.toggle('hidden', isSessions);
+  sessionsInput.disabled = !isSessions;
   sessionsInput.required = isSessions;
+  amountInput.disabled = isSessions;
   amountInput.required = !isSessions;
   if (isSessions) updateAdjustmentPreview();
 }
@@ -1201,7 +1211,7 @@ function setupEventListeners() {
     if (!st) return;
     openAdjustmentModal(st.meta.id);
   });
-  document.getElementById('adjustment-student').addEventListener('change', updateAdjustmentPreview);
+  document.getElementById('adjustment-student').addEventListener('change', syncAdjustmentModeUI);
   document.getElementById('adjustment-direction').addEventListener('change', updateAdjustmentPreview);
   document.getElementById('adjustment-sessions').addEventListener('input', updateAdjustmentPreview);
   document.getElementById('adjustment-mode').addEventListener('change', syncAdjustmentModeUI);
