@@ -4,7 +4,8 @@
 
 ## Yêu cầu
 
-- **Node.js v24+** (chạy thuần bằng thư viện chuẩn của Node, **0 dependency ngoài**).
+- **Node.js v24+** (chạy web app thuần bằng thư viện chuẩn của Node, **0 dependency ngoài**).
+- **Tùy chọn cho pipeline xuất DOCX (`output-kit/`):** **Python 3.10+**, **Pandoc 3+** và các thư viện Python `lxml`, `matplotlib`, `Pillow` (thêm `python-docx` nếu cần tái tạo `output-kit/reference.docx` bằng `generate-reference.py`). Sao chép `output-kit/output-config.example.json` sang `data/output-config.json` (được gitignore) và điền `headerText` riêng tư trước khi build học liệu.
 
 ## Cách chạy
 
@@ -21,8 +22,11 @@ Biến môi trường tùy chọn:
 ## Kiểm thử
 
 ```bash
-node --test tests/*.test.mjs
+npm test
+npm run test:py
 ```
+
+Hoặc chạy trực tiếp: `node --test tests/*.test.mjs` và `python -m unittest discover -s tests -p "test_*.py"`.
 
 ## Dữ liệu & Tài liệu
 

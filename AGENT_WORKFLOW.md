@@ -1,6 +1,6 @@
 # AGENT_WORKFLOW — Hướng dẫn vận hành cho AI Agent (Tutor Hub)
 
-Tài liệu này quy định ranh giới dữ liệu, quyền ghi và chuẩn xuất học liệu khi AI Agent hỗ trợ soạn bài hoặc phân tích buổi học từ Tutor Hub.
+Tài liệu này quy định ranh giới dữ liệu, quyền ghi và chuẩn xuất học liệu DOCX/OMML khi AI Agent hỗ trợ phân tích buổi học hoặc soạn bài từ Tutor Hub.
 
 ## 1. Đầu vào bắt buộc
 
@@ -17,27 +17,41 @@ Tài liệu này quy định ranh giới dữ liệu, quyền ghi và chuẩn xu
     3. Giữ nguyên cấu trúc schema (`meta`, `profile`, `roadmap`, `gaps`, `sessions`, `payments`) và các giá trị enum hợp lệ.
 - **TUYỆT ĐỐI KHÔNG**:
   - Không thêm, sửa, xóa `sessions` hoặc `payments` (chỉ gia sư thao tác trên UI/API).
-  - Không đổi tên, di chuyển, chỉnh sửa hoặc xóa bất kỳ thư mục hay file tài liệu gốc nào trong thư mục tài liệu gốc (thư mục cha của `_tutor_hub`).
+  - Không đổi tên, di chuyển, chỉnh sửa hoặc xóa bất kỳ thư mục hay file tài liệu gốc nào trong thư mục tài liệu gốc (ngoài `Bai_Soan\` khi xuất bài soạn mới).
 
-## 3. Hai chế độ xuất học liệu
+## 3. Ba chế độ xuất học liệu (Pipeline Markdown -> DOCX/OMML)
 
-### Chế độ A: `Gọn` (Soạn buổi thường)
-- Mục tiêu: gọn nhẹ, thực chiến cho 1 buổi học 90–120 phút.
-- Cấu trúc đề xuất:
-  1. Tóm tắt trọng tâm lý thuyết / công thức cần nhớ (tối đa 1 trang).
-  2. Hệ thống bài tập phân mức (Cơ bản -> Vận dụng, ưu tiên vá các `gaps` đang `open`).
-  3. Đáp án ngắn + gợi ý bước then chốt để gia sư chấm nhanh.
+Mọi học liệu xuất ra đều đi qua pipeline hợp nhất trong `output-kit/`, tuân thủ `output-kit/STYLE_GUIDE.md` và tách tự động 2 bản **Học sinh (`-HS.docx`)** và **Giáo viên (`-GV.docx`)** với Word Equation gốc (OMML, `Cambria Math`).
 
-### Chế độ B: `Trọn bộ` (Soạn chuyên đề / Ôn thi)
-- Trình bày đầy đủ theo chuẩn học liệu chuyên đề / ôn thi (tóm tắt lý thuyết, phương pháp giải, bài tập phân tầng từ cơ bản đến nâng cao, lời giải chi tiết).
-- Quy trình tạo file chuẩn:
-  - **Xuất PDF**: dựng **HTML + KaTeX** (render công thức toán sắc nét, căn lề chuẩn in A4, `break-inside: avoid` cho khối bài/hộp công thức) rồi render sang PDF bằng **headless Microsoft Edge hoặc Google Chrome** (`--headless --print-to-pdf`).
-  - **Xuất DOCX**: dùng **Python `python-docx`** để tạo file `.docx` có style tiêu đề, bảng, đánh số câu rõ ràng để gia sư có thể chỉnh tay khi cần.
+- **Vị trí lưu nguồn & ảnh minh họa:** `<materialDir>\Bai_Soan\sources\YYYY-MM-DD_<loai>_<slug>.md` (ảnh vẽ bằng `output-kit/fig_helpers.py` lưu cùng thư mục `sources\`).
+- **Vị trí lưu DOCX đầu ra:** `<materialDir>\Bai_Soan\docx\YYYY-MM-DD_<loai>_<slug>-HS.docx` và `-GV.docx`.
+- **Bảo mật Header:** File `data/output-config.json` (bị gitignore) chứa `headerText` cá nhân; tuyệt đối không hardcode tên/SĐT vào file `.md`, `reference.docx` hay mã nguồn public.
 
-## 4. Checklist kiểm tra Toán học & Trình bày trước khi giao
+### Chế độ A: `buoi` — Soạn buổi thường (Gọn)
+- **Mẫu chuẩn:** `output-kit/templates/buoi.md`
+- **Mục tiêu:** gọn nhẹ, thực chiến cho 1 buổi học 90–120 phút, ưu tiên vá các `gaps` đang `open` và chủ đề `Cần ôn lại` / `Đang học`.
+- **Cấu trúc bắt buộc:** YAML frontmatter (`type: buoi`) -> `## I. Trọng tâm lý thuyết` (tối đa ~1 trang, có hộp `> **Lý thuyết:**` và `> **Lưu ý:**`) -> `## II. Bài tập thực hành` -> `<!-- ANSWER_KEY -->` -> `## III. Đáp án & Gợi ý chấm nhanh`.
 
-- [ ] **Ký hiệu Toán**: nhất quán `$ ... $` (inline) và `$$ ... $$` (display) trong HTML/KaTeX; không để sót thẻ LaTeX lỗi hoặc dấu ngoặc thiếu cặp.
-- [ ] **Unicode tiếng Việt**: kiểm tra không lỗi font / mất dấu UTF-8 ở cả HTML, PDF và DOCX.
-- [ ] **Ngắt trang & Bố cục**: đề bài không bị cắt đôi vô lý giữa trang (dùng `break-inside: avoid` cho từng câu/khung).
-- [ ] **Độ chính xác lời giải**: tự kiểm tra lại nghiệm, điều kiện xác định, dấu bất đẳng thức và đáp số cuối cùng của từng bài.
-- [ ] **Khớp lộ trình & lỗ hổng**: bài tập có nhắm đúng `gaps` đang `open` và đúng mức `mastery` hiện tại trong `roadmap`.
+### Chế độ B: `chuyende` — Soạn chuyên đề / Ôn thi (Trọn bộ)
+- **Mẫu chuẩn:** `output-kit/templates/chuyende.md`
+- **Mục tiêu:** hệ thống hóa đầy đủ 1 chuyên đề trọng tâm trong 1–3 buổi hoặc ôn thi học kì / chuyển cấp.
+- **Cấu trúc bắt buộc:** YAML frontmatter (`type: chuyende`) -> `## I. Tóm tắt lý thuyết & Công thức cốt lõi` -> `## II. Phương pháp giải & Ví dụ minh họa` -> `## III. Bài tập tự luyện phân mức` -> `<!-- ANSWER_KEY -->` -> `## IV. Lời giải chi tiết & Đáp án`.
+
+### Chế độ C: `de` — Soạn đề kiểm tra / Thi thử
+- **Mẫu chuẩn:** `output-kit/templates/de.md`
+- **Mục tiêu:** mô phỏng đề kiểm tra định kỳ hoặc đề thi thử có giới hạn thời gian và thang điểm rõ ràng.
+- **Cấu trúc bắt buộc:** YAML frontmatter (`type: de`) -> `> **Lưu ý:**` hướng dẫn làm bài -> `## Phần I. Trắc nghiệm` / `## Phần II. Tự luận` (hoặc mục đề bài phù hợp cấu trúc đề) -> `<!-- ANSWER_KEY -->` -> `## Đáp án & Biểu điểm chấm chi tiết`.
+
+### Lệnh build chuẩn (fail-closed)
+```bash
+python output-kit/build-doc.py "<path-to-student-materialDir>\Bai_Soan\sources\YYYY-MM-DD_<loai>_<slug>.md"
+```
+Script tự chạy Pre-build Lint -> Pandoc OMML (vào thư mục tạm) -> hậu xử lý XML (`headerText`, `Cambria Math`, `w:keepNext`, `w:cantSplit`, khung hộp, kích thước ảnh) -> Post-build QA Gate, và chỉ ghi đè cặp `-HS.docx` / `-GV.docx` đích khi cả 2 đều đạt kiểm tra cấu trúc và tách đáp án tự động.
+
+## 4. Checklist kiểm tra trước khi bàn giao
+
+- [ ] **Pipeline Gate (exit code 0):** `output-kit/build-doc.py` pass cả Pre-build Lint và Post-build QA Gate (đủ ảnh nhúng, có `<m:oMath>`, không phát hiện mẫu LaTeX thô hay khối đáp án/biểu điểm rò rỉ trước mốc `<!-- ANSWER_KEY -->`, header được chèn đúng từ `data/output-config.json`), kết hợp rà soát nhanh bản `-HS.docx` bằng mắt trước khi gửi học sinh.
+- [ ] **Bảo mật thông tin:** Không có tên thật/SĐT cá nhân trong file `.md` nguồn hay mã public của `output-kit/`.
+- [ ] **Độ chính xác Toán học:** Tự kiểm tra lại nghiệm, điều kiện xác định, dấu bất đẳng thức, đơn vị đo và đáp số từng câu trước khi giao.
+- [ ] **Khớp lộ trình & lỗ hổng:** Nội dung bài tập bám đúng `gaps` đang `open`, lỗi sai ở `sessions` gần nhất và mức `mastery` hiện tại trong `roadmap`.
+- [ ] **Giữ nguyên tài liệu gốc:** Không chỉnh sửa hay di chuyển file nào ngoài `Bai_Soan\`.
