@@ -68,6 +68,30 @@ describe('scanner.mjs', () => {
     });
   });
 
+  it('classifies files under Bai_Soan as authored and others as original', async () => {
+    await withTempBase(async (baseDir) => {
+      const studentDir = path.join(baseDir, 'Toán 9 - Học sinh A');
+      const authoredDir = path.join(studentDir, 'Bai_Soan', 'docx');
+      const sourceImgDir = path.join(studentDir, 'Bai_Soan', 'sources');
+      await fs.mkdir(authoredDir, { recursive: true });
+      await fs.mkdir(sourceImgDir, { recursive: true });
+      await fs.writeFile(path.join(studentDir, 'de-cuong.pdf'), 'pdf');
+      await fs.writeFile(path.join(authoredDir, '2026-12-17_buoi_on-tap-HS.docx'), 'docx');
+      await fs.writeFile(path.join(sourceImgDir, 'hinh-1.png'), 'png');
+
+      const result = await scanMaterialFiles('Toán 9 - Học sinh A', { baseDir });
+      assert.equal(result.exists, true);
+      assert.deepEqual(
+        result.files.map((f) => [f.relativePath, f.group]),
+        [
+          ['Bai_Soan/docx/2026-12-17_buoi_on-tap-HS.docx', 'authored'],
+          ['Bai_Soan/sources/hinh-1.png', 'authored'],
+          ['de-cuong.pdf', 'original'],
+        ]
+      );
+    });
+  });
+
   it('returns exists: false when valid relative materialDir does not exist', async () => {
     await withTempBase(async (baseDir) => {
       const result = await scanMaterialFiles('Chưa có thư mục', { baseDir });

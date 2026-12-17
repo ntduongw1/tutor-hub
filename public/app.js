@@ -121,6 +121,29 @@ function formatBalanceBadge(ledger) {
   return { text: 'Đã thanh toán đủ', cls: 'badge badge-success' };
 }
 
+function syncPromptButtonsState(enabled = true) {
+  const hasMaterialDir = Boolean((state.currentStudent?.profile?.materialDir || '').trim());
+  document.querySelectorAll('.prompt-copy-btn').forEach((btn) => {
+    const needsMaterialDir = btn.dataset.mode && btn.dataset.mode !== 'analyze';
+    if (!enabled) {
+      btn.disabled = true;
+      btn.title = '';
+      return;
+    }
+    if (needsMaterialDir && !hasMaterialDir) {
+      btn.disabled = true;
+      btn.title = 'Hãy cấu hình thư mục tài liệu (materialDir) trong "Sửa hồ sơ" trước khi soạn bài.';
+    } else {
+      btn.disabled = false;
+      btn.title = '';
+    }
+  });
+  const previewCopyBtn = document.getElementById('btn-copy-prompt-preview');
+  if (previewCopyBtn) {
+    previewCopyBtn.disabled = !enabled || !state.currentStudent || state.isLoadingDetail;
+  }
+}
+
 function setDetailActionsEnabled(enabled) {
   const ids = [
     'btn-quick-log-current',
@@ -133,9 +156,7 @@ function setDetailActionsEnabled(enabled) {
     const el = document.getElementById(id);
     if (el) el.disabled = !enabled;
   }
-  document.querySelectorAll('.prompt-copy-btn').forEach((btn) => {
-    btn.disabled = !enabled;
-  });
+  syncPromptButtonsState(enabled);
 }
 
 function getReadyCurrentStudent() {
@@ -166,6 +187,7 @@ async function loadStudents(preserveSelection = true) {
     state.isLoadingDetail = false;
     state.currentStudent = null;
     state.currentLedger = null;
+    els.promptPreview.value = '';
     setDetailActionsEnabled(false);
     els.emptyStudentState.classList.remove('hidden');
     els.studentDetailContent.classList.add('hidden');
@@ -178,6 +200,7 @@ async function loadStudentDetail(id) {
   state.isLoadingDetail = true;
   state.currentStudent = null;
   state.currentLedger = null;
+  els.promptPreview.value = '';
   setDetailActionsEnabled(false);
 
   try {
@@ -209,6 +232,7 @@ async function loadStudentDetail(id) {
     state.isLoadingDetail = false;
     state.currentStudent = null;
     state.currentLedger = null;
+    els.promptPreview.value = '';
     setDetailActionsEnabled(false);
     showToast(err.message, true);
   }
@@ -303,6 +327,34 @@ function renderStudentDetail() {
   renderGaps();
   renderRoadmap();
   renderRecentSessions();
+  syncPromptButtonsState(true);
+}
+
+function renderFileGroup(title, groupFiles, emptyText) {
+  const rowsHtml = groupFiles.length
+    ? groupFiles
+        .map((f) => {
+          const checked = state.selectedFiles.has(f.relativePath) ? 'checked' : '';
+          return `
+            <label class="file-row">
+              <input type="checkbox" class="material-checkbox" value="${escapeHtml(f.relativePath)}" ${checked}>
+              <span class="file-name">${escapeHtml(f.relativePath)}</span>
+              <span class="badge">${escapeHtml(f.ext.replace('.', '').toUpperCase())}</span>
+            </label>
+          `;
+        })
+        .join('')
+    : `<p class="muted">${escapeHtml(emptyText)}</p>`;
+
+  return `
+    <div class="file-group">
+      <div class="file-group-header">
+        <span>${escapeHtml(title)}</span>
+        <span class="badge">${groupFiles.length}</span>
+      </div>
+      ${rowsHtml}
+    </div>
+  `;
 }
 
 function renderMaterialFiles() {
@@ -318,22 +370,17 @@ function renderMaterialFiles() {
     return;
   }
   if (!files.length) {
-    els.materialFilesList.innerHTML = '<p class="muted">Không có file PDF/DOCX/DOC/PPT trong thư mục này.</p>';
+    els.materialFilesList.innerHTML =
+      '<p class="muted">Không có file hỗ trợ (PDF/DOCX/DOC/PPT/PPTX/JPG/PNG/WEBP) trong thư mục này.</p>';
     return;
   }
 
-  els.materialFilesList.innerHTML = files
-    .map((f) => {
-      const checked = state.selectedFiles.has(f.relativePath) ? 'checked' : '';
-      return `
-        <label class="file-row">
-          <input type="checkbox" class="material-checkbox" value="${escapeHtml(f.relativePath)}" ${checked}>
-          <span class="file-name">${escapeHtml(f.relativePath)}</span>
-          <span class="badge">${escapeHtml(f.ext.replace('.', '').toUpperCase())}</span>
-        </label>
-      `;
-    })
-    .join('');
+  const originalFiles = files.filter((f) => f.group !== 'authored');
+  const authoredFiles = files.filter((f) => f.group === 'authored');
+
+  els.materialFilesList.innerHTML =
+    renderFileGroup('Tài liệu gốc', originalFiles, 'Chưa có tài liệu gốc ngoài Bai_Soan/.') +
+    renderFileGroup('Bài đã soạn', authoredFiles, 'Chưa có bài đã soạn trong Bai_Soan/.');
 
   els.materialFilesList.querySelectorAll('.material-checkbox').forEach((cb) => {
     cb.addEventListener('change', () => {
@@ -654,10 +701,16 @@ function renderTuitionDetail() {
   });
 }
 
+function buildDocOutputLine(materialDir, docType) {
+  const cleanDir = String(materialDir || '').trim().replace(/[\\/]+$/, '');
+  return `- Lưu nguồn \`.md\` (và hình vẽ từ \`output-kit/fig_helpers.py\` nếu có) tại \`${cleanDir}\\Bai_Soan\\sources\\YYYY-MM-DD_${docType}_<slug>.md\` (tương đối từ thư mục cha của \`_tutor_hub\`), rồi chạy \`python output-kit/build-doc.py "<path-md>"\` để xuất cặp \`-HS.docx\` & \`-GV.docx\` chuẩn Word Equation (OMML) vào \`${cleanDir}\\Bai_Soan\\docx\\\`.`;
+}
+
 function buildPrompt(mode) {
   const st = state.currentStudent;
   if (!st) return '';
 
+  const materialDir = (st.profile?.materialDir || '').trim().replace(/[\\/]+$/, '');
   const recentSessions = [...st.sessions]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -686,16 +739,22 @@ function buildPrompt(mode) {
       '- TUYỆT ĐỐI KHÔNG sửa `sessions`, `payments` hay bất kỳ file tài liệu gốc nào.',
     ].join('\n'),
     compact: [
-      'NHIỆM VỤ: Soạn giáo án / phiếu bài tập buổi thường theo chế độ GỌN (tuân thủ AGENT_WORKFLOW.md).',
-      '- Bám sát `gaps` đang mở và chuyên đề `Đang học` trong `roadmap`.',
-      '- Cấu trúc gọn: (1) Tóm tắt công thức/phương pháp cốt lõi (<= 1 trang), (2) Bài tập phân mức vừa sức 90-120 phút, (3) Đáp án ngắn + gợi ý chấm nhanh.',
-      '- Nếu cần xuất file: PDF bằng HTML+KaTeX -> headless Edge/Chrome, hoặc DOCX bằng python-docx.',
+      'NHIỆM VỤ: Soạn giáo án / phiếu bài tập buổi thường theo chế độ GỌN (`type: buoi`, tuân thủ AGENT_WORKFLOW.md và output-kit/STYLE_GUIDE.md).',
+      '- Bám sát `gaps` đang mở, lỗi sai ở `sessions` gần nhất và chuyên đề `Cần ôn lại`/`Đang học` trong `roadmap`.',
+      '- Dựa theo mẫu `output-kit/templates/buoi.md`: (1) Trọng tâm lý thuyết (<= 1 trang), (2) Bài tập thực hành vừa sức 90-120 phút, (3) `<!-- ANSWER_KEY -->` rồi Đáp án & Gợi ý chấm nhanh.',
+      buildDocOutputLine(materialDir, 'buoi'),
     ].join('\n'),
     full: [
-      'NHIỆM VỤ: Soạn học liệu Chuyên đề / Ôn thi TRỌN BỘ (tuân thủ AGENT_WORKFLOW.md).',
-      '- Cấu trúc đầy đủ: lý thuyết trọng tâm, phương pháp giải, bài tập phân tầng và lời giải chi tiết.',
-      '- Xuất PDF chuẩn in A4 bằng HTML + KaTeX -> headless Edge/Chrome, và xuất DOCX chỉnh tay bằng Python `python-docx`.',
-      '- Chạy checklist kiểm tra công thức Toán, Unicode tiếng Việt, ngắt trang (`break-inside: avoid`) và đáp số trước khi bàn giao.',
+      'NHIỆM VỤ: Soạn học liệu Chuyên đề / Ôn thi TRỌN BỘ (`type: chuyende`, tuân thủ AGENT_WORKFLOW.md và output-kit/STYLE_GUIDE.md).',
+      '- Dựa theo mẫu `output-kit/templates/chuyende.md`: Tóm tắt lý thuyết & Công thức cốt lõi, Phương pháp giải & Ví dụ minh họa, Bài tập tự luyện phân mức, `<!-- ANSWER_KEY -->` và Lời giải chi tiết & Đáp án.',
+      buildDocOutputLine(materialDir, 'chuyende'),
+      '- Xác nhận lệnh build thoát mã 0 (pass Pre-build Lint + Post-build QA Gate) và giữ nguyên toàn bộ tài liệu gốc.',
+    ].join('\n'),
+    exam: [
+      'NHIỆM VỤ: Soạn Đề kiểm tra / Thi thử (`type: de`, tuân thủ AGENT_WORKFLOW.md và output-kit/STYLE_GUIDE.md).',
+      '- Dựa theo mẫu `output-kit/templates/de.md`: Hộp `> **Lưu ý:**` hướng dẫn làm bài, các phần Trắc nghiệm / Tự luận kèm thang điểm rõ ràng, `<!-- ANSWER_KEY -->` và Đáp án & Biểu điểm chấm chi tiết.',
+      buildDocOutputLine(materialDir, 'de'),
+      '- Xác nhận lệnh build thoát mã 0 (pass Pre-build Lint + Post-build QA Gate), rà lại bản `-HS.docx` trước khi gửi và đảm bảo tổng điểm các câu khớp đề bài.',
     ].join('\n'),
   };
 
@@ -724,12 +783,13 @@ function buildPrompt(mode) {
     '',
     '--- TÀI LIỆU NGUỒN ĐƯỢC CHỌN (CHỈ ĐỌC) ---',
     pickedFiles.length > 0
-      ? pickedFiles.map((f) => `- ${st.profile.materialDir}\\${f.replaceAll('/', '\\')}`).join('\n')
+      ? pickedFiles.map((f) => `- ${materialDir}\\${f.replaceAll('/', '\\')}`).join('\n')
       : '(Chưa tick tài liệu cụ thể — hãy hỏi hoặc dùng tài liệu phù hợp trong materialDir)',
   ].join('\n');
 }
 
 async function copyPromptPreviewText() {
+  if (!getReadyCurrentStudent()) return;
   const text = els.promptPreview.value;
   if (!text.trim()) {
     showToast('Chưa có nội dung prompt để copy.', true);
@@ -768,6 +828,10 @@ async function copyPromptPreviewText() {
 async function copyPrompt(mode) {
   const st = getReadyCurrentStudent();
   if (!st) return;
+  if (mode !== 'analyze' && !(st.profile?.materialDir || '').trim()) {
+    showToast('Hãy cấu hình thư mục tài liệu (materialDir) trong "Sửa hồ sơ" trước khi soạn bài.', true);
+    return;
+  }
   els.promptPreview.value = buildPrompt(mode);
   await copyPromptPreviewText();
 }

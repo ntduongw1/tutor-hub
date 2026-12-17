@@ -410,7 +410,7 @@ body {
 
 .prompt-buttons {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
 }
 
@@ -452,6 +452,29 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.file-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.file-group + .file-group {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--border);
+}
+
+.file-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .file-row {
