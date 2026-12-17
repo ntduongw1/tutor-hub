@@ -6,3 +6,8 @@ data/
 Thumbs.db
 desktop.ini
 *.log
+*.lnk
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]
