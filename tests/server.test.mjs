@@ -88,13 +88,14 @@ describe('server.mjs HTTP API', () => {
       assert.equal(badRate.status, 400);
 
       // 4. Add taught session + cancelled session
+      const quickNote = 'Đã ôn phân số – cần luyện thêm phép chia.';
       const ses1 = await reqJson(baseUrl, '/api/students/hs-http-1/sessions', {
         method: 'POST',
         body: JSON.stringify({
           expectedUpdatedAt: updatedAt,
           date: '2026-12-08',
           status: 'taught',
-          quickNote: 'Làm tốt',
+          quickNote,
         }),
       });
       assert.equal(ses1.status, 201);
@@ -103,6 +104,13 @@ describe('server.mjs HTTP API', () => {
       assert.equal(ses1.data.ledger.balance, 300000);
       const staleUpdatedAt = updatedAt;
       updatedAt = ses1.data.student.meta.updatedAt;
+
+      const readBack = await reqJson(baseUrl, '/api/students/hs-http-1');
+      assert.equal(readBack.status, 200);
+      assert.equal(readBack.data.student.meta.id, 'hs-http-1');
+      const savedSession = readBack.data.student.sessions.find((session) => session.id === ses1.data.session.id);
+      assert.ok(savedSession);
+      assert.equal(savedSession.quickNote, quickNote);
 
       // 5. Stale expectedUpdatedAt triggers 409 Conflict
       const conflict = await reqJson(baseUrl, '/api/students/hs-http-1/sessions', {
